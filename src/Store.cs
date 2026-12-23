@@ -186,10 +186,10 @@ namespace QuickPinShelf
 
         public static string ParentText(string p)
         {
-            if (p.Length <= 3 && p.Length >= 2 && p[1] == ':') return "ドライブ";
+            if (p.Length <= 3 && p.Length >= 2 && p[1] == ':') return L.T(K.Drive);
             string d = null;
             try { d = System.IO.Path.GetDirectoryName(p.TrimEnd('\\')); } catch { }
-            return string.IsNullOrEmpty(d) ? "ネットワーク" : d;
+            return string.IsNullOrEmpty(d) ? L.T(K.Network) : d;
         }
 
         /// <summary>改行区切りのテキストからパス候補を取り出す。</summary>

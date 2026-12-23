@@ -23,6 +23,8 @@ namespace QuickPinShelf
         public int Opacity = 100;
         /// <summary>リストを折りたたんでヘッダーだけ表示しているか。</summary>
         public bool Collapsed;
+        /// <summary>UI 言語。"auto"（OS の表示言語に従う）または言語コード（en / ja / zh-CN）。</summary>
+        public string Language = L.Auto;
 
         public static readonly int[] OpacitySteps = { 100, 85, 70 };
 
@@ -37,7 +39,7 @@ namespace QuickPinShelf
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json"); }
         }
 
-        /// <summary>読み込み。無ければ既定値。壊れていれば退避して既定値＋エラー文言を返す。</summary>
+        /// <summary>読み込み。無ければ既定値。壊れていれば退避して既定値＋エラーの翻訳キー（K.*）を返す。</summary>
         public static AppConfig Load(string path, out string error)
         {
             error = null;
@@ -51,7 +53,8 @@ namespace QuickPinShelf
                 string bak = path + ".broken-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
                 try { File.Copy(path, bak, true); } catch { bak = null; }
                 // フッター 1 行に収まる長さにする（詳細はファイル名で辿れる）
-                error = bak != null ? "壊れた設定を退避し、初期化しました" : "設定を読み込めず、初期化しました";
+                // 言語は設定から決まるため、ここでは翻訳キーを返して表示側で訳す
+                error = bak != null ? K.CfgBrokenBackedUp : K.CfgBrokenReset;
                 System.Diagnostics.Debug.WriteLine(ex);
                 return new AppConfig();
             }
@@ -81,6 +84,7 @@ namespace QuickPinShelf
             sb.Append("  \"topMost\": ").Append(TopMost ? "true" : "false").Append(",\n");
             sb.Append("  \"opacity\": ").Append(ClampOpacity(Opacity).ToString(CultureInfo.InvariantCulture)).Append(",\n");
             sb.Append("  \"collapsed\": ").Append(Collapsed ? "true" : "false").Append(",\n");
+            sb.Append("  \"language\": ").Append(Quote(L.NormalizeSetting(Language))).Append(",\n");
             if (HasBounds)
             {
                 sb.Append("  \"window\": { ");
@@ -129,10 +133,12 @@ namespace QuickPinShelf
         public static AppConfig FromJson(string json)
         {
             var root = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
-            if (root == null) throw new FormatException("JSON のルートがオブジェクトではありません");
+            if (root == null) throw new FormatException("JSON root is not an object");
             var c = new AppConfig();
             c.TopMost = GetBool(root, "topMost");
             c.Collapsed = GetBool(root, "collapsed");
+            object lang;
+            c.Language = L.NormalizeSetting(root.TryGetValue("language", out lang) ? lang as string : null);
             c.Opacity = root.ContainsKey("opacity") ? ClampOpacity(GetInt(root, "opacity")) : 100;
             object w;
             if (root.TryGetValue("window", out w) && w is Dictionary<string, object>)

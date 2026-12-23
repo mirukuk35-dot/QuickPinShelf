@@ -1,74 +1,94 @@
-﻿# QuickPinShelf
+**English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [한국어](README.ko.md)
 
-作業中だけ画面の端に置いておく、小さなファイル／フォルダ用ランチャー（Windows）。
-よく使うフォルダやファイルをドロップで登録し、クリックで開いたり、別のアプリへそのままドラッグで渡したりできます。
+# QuickPinShelf
 
-- 単一の exe、外部依存なし（.NET Framework 4.x 標準ライブラリのみ）
-- 常駐なし（閉じれば完全終了）。設定は exe と同じフォルダの `config.json` に保存
-- shadcn/ui（Zinc Dark）調のミニマルなダーク UI、高 DPI 対応
+A tiny file and folder launcher for Windows that you keep at the edge of the screen while you work.
+Drop in the folders and files you use often, click to open them, or drag them straight into another app.
 
-## 主な機能
+- Single exe with no external dependencies (only the .NET Framework 4.x class library)
+- Nothing stays resident: closing the window exits completely. Settings are saved to `config.json` next to the exe
+- Minimal dark UI in the style of shadcn/ui (Zinc Dark), high-DPI aware
+- UI in English, Japanese, Simplified Chinese, Traditional Chinese and Korean
 
-- **登録**: エクスプローラーからドラッグ＆ドロップ、または Ctrl+V（ファイル／改行区切りのパス文字列）。重複・存在しないパスは自動でスキップ
-- **開く**: クリックでフォルダはエクスプローラー、ファイルは既定のアプリで開く。すでに開いているフォルダは既存のウィンドウ／タブ（Windows 11 のタブ含む）を前面に出して切り替え、タブを増やさない
-- **ドラッグアウト**: カードを他のアプリ（エクスプローラー、ブラウザのアップロード欄、チャットアプリなど）へドラッグしてファイルとして渡す（コピー／リンクのみ。元ファイルは移動しない）
-- **並べ替え**: カード左端のグリップ（⋮⋮）をドラッグ、または Alt+↑↓
-- **個別削除**: ホバーで出る × をクリック（「元に戻す」/ Ctrl+Z で復元）
-- **表示名の変更**: 同名フォルダの見分け用。右クリック →「表示名を変更」または F2（空欄で元の名前に戻る）
-- **邪魔にならない表示**: タイトルバー／ヘッダーのダブルクリックでリストを折りたたみ、◐ ボタンで不透明度 100% / 85% / 70%
-- **最前面固定**、存在しなくなった項目のグレーアウト表示、画面外に保存された位置の自動補正
+## Features
 
-## 動作環境
+- **Add**: drag and drop from File Explorer, or press Ctrl+V (files, or paths separated by line breaks). Duplicates and paths that don't exist are skipped
+- **Open**: click to open folders in File Explorer and files in their default app. If the folder is already open, the existing window or tab (including Windows 11 tabs) is brought to the front instead of opening a new tab
+- **Drag out**: drag a card into another app (File Explorer, a browser upload field, a chat app, …) to hand over the file (copy or link only — the original is never moved)
+- **Reorder**: drag the grip (⋮⋮) on the left edge of a card, or press Alt+↑/↓
+- **Remove one item**: click the × that appears on hover (restore with Undo or Ctrl+Z)
+- **Display name**: give an item a custom name to tell same-named folders apart. Right-click → Rename, or F2 (leave it empty to go back to the original name)
+- **Stay out of the way**: double-click the title bar or header to collapse the list; use the ◐ button to switch opacity between 100% / 85% / 70%
+- **Always on top**, dimmed display for items that no longer exist, and automatic recovery of windows saved off-screen
+- **Language**: follows the Windows display language by default; change it from the right-click menu → Language
+
+## Requirements
 
 - Windows 10 / 11
-- .NET Framework 4.x（Windows に標準で入っています）
+- .NET Framework 4.x (included with Windows)
 
-## ビルド
+## Build
 
-Visual Studio は不要です。Windows 標準の C# コンパイラ（`csc.exe`）でビルドします。
+Visual Studio is not required. The build uses the C# compiler that ships with Windows (`csc.exe`).
 
 ```powershell
-.\build\build.ps1                    # dist\QuickPinShelf.exe を生成
-.\build\build.ps1 -Test              # 自己テスト（tests\SelfTest.cs）も実行
-.\build\build.ps1 -OutDir D:\Tools   # ビルド後に exe を指定フォルダへコピー
+.\build\build.ps1                    # builds dist\QuickPinShelf.exe
+.\build\build.ps1 -Test              # also runs the self test (tests\SelfTest.cs)
+.\build\build.ps1 -OutDir D:\Tools   # also copies the exe to the given folder
 ```
 
-毎回同じフォルダへコピーしたい場合は、`build\build.local.ps1`（Git 管理外）に次の 1 行を書いておくと `-OutDir` を省略できます。
+To always copy to the same folder, put this line in `build\build.local.ps1` (ignored by Git) and omit `-OutDir`:
 
 ```powershell
 $OutDir = "D:\Tools\QuickPinShelf"
 ```
 
-## 使い方
+## Usage
 
-| 操作 | 内容 |
+| Action | What it does |
 |---|---|
-| ドラッグ＆ドロップ / Ctrl+V | ファイル・フォルダを登録 |
-| クリック / Enter | 開く |
-| カード本体をドラッグ | 他のアプリへファイルとして渡す |
-| 左端 ⋮⋮ をドラッグ / Alt+↑↓ | 並べ替え（ドラッグ中 Esc で取消） |
-| × / Del | 一覧から削除（Ctrl+Z で元に戻す） |
-| 右クリック / Shift+F10 | 開く・親フォルダを開く・パスをコピー・表示名を変更・削除 |
-| F2 | 表示名を変更 |
-| ↑↓ Home End | 選択移動、Ctrl+C でパスをコピー |
-| 「⌄ N 件」/ ヘッダーのダブルクリック | 折りたたみ・展開 |
-| ◐ / ヘッダーを右クリック | 不透明度の切替 |
-| 最前面 / クリア | 最前面固定の ON/OFF、全削除 |
+| Drag and drop / Ctrl+V | Add files and folders |
+| Click / Enter | Open |
+| Drag the card body | Hand the file to another app |
+| Drag the ⋮⋮ grip / Alt+↑↓ | Reorder (Esc cancels while dragging) |
+| × / Del | Remove from the list (Ctrl+Z to undo) |
+| Right-click / Shift+F10 | Open, open containing folder, copy path, rename, language, remove |
+| F2 | Rename (display name) |
+| ↑↓ Home End | Move the selection; Ctrl+C copies the path |
+| "⌄ N items" / double-click the header | Collapse or expand the list |
+| ◐ / right-click the header | Change opacity, language |
+| On top / Clear | Toggle always-on-top, remove all items |
 
-## 設定ファイル
+## Languages
 
-`config.json`（exe と同じフォルダ）に登録リスト（順番・表示名）、ウィンドウ位置／サイズ、最前面、不透明度、折りたたみ状態を自動保存します。
-壊れていた場合は `config.json.broken-日時` に退避して初期状態で起動します。
-
-## 構成
-
-| パス | 内容 |
+| Setting | Language |
 |---|---|
-| `src/MainForm.cs` | 画面全体のカスタム描画・入力処理（ドラッグアウト、並べ替え、折りたたみ等） |
-| `src/Theme.cs` | デザイントークン、フォント、和欧混植描画 |
-| `src/DarkMenu.cs` / `src/TipWindow.cs` | ダークテーマの右クリックメニュー / ツールチップ |
-| `src/Store.cs` / `src/Config.cs` | 登録リスト（正規化・重複判定・並べ替え・表示名） / `config.json` の読み書き |
-| `src/ExplorerActivator.cs` | 開いているエクスプローラーのタブ検出・前面化・切替（Shell.Application / UI Automation） |
-| `src/Native.cs` | DWM（ダークタイトルバー・角丸）、シェルアイコン、DPI |
-| `build/` | ビルドスクリプト、アイコン生成ツール |
-| `tests/SelfTest.cs` | Store / Config の自己テスト |
+| Auto (default) | Chosen from the Windows display language: Japanese → 日本語, Korean → 한국어, Chinese (Taiwan / Hong Kong / Macao / Traditional) → 繁體中文, other Chinese → 简体中文, anything else → English |
+| English / 日本語 / 简体中文 / 繁體中文 / 한국어 | Fixed to that language |
+
+All strings live in `src/I18n.cs`, so they stay inside the single exe (no satellite assemblies).
+To add a language, add one line to `L.Supported`, one dictionary block to `L.Tables`, and a rule to `L.FromCulture` if needed.
+The self test fails if any language is missing a key or uses different `{0}` placeholders from English.
+
+## Settings file
+
+`config.json` (next to the exe) stores the list (order and display names), window position and size, always-on-top, opacity, collapsed state and language.
+If the file is damaged, it is backed up as `config.json.broken-<date>` and the app starts with defaults.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/MainForm.cs` | Custom-drawn UI and input handling (drag out, reorder, collapse, …) |
+| `src/I18n.cs` | UI strings for every language, language detection |
+| `src/Theme.cs` | Design tokens, fonts, mixed-script text rendering |
+| `src/DarkMenu.cs` / `src/TipWindow.cs` | Dark context menu / tooltip |
+| `src/Store.cs` / `src/Config.cs` | List model (normalization, duplicates, order, display names) / reading and writing `config.json` |
+| `src/ExplorerActivator.cs` | Finds, activates and switches to open File Explorer tabs (Shell.Application / UI Automation) |
+| `src/Native.cs` | DWM (dark title bar, rounded corners), shell icons, DPI |
+| `build/` | Build script, icon generator |
+| `tests/SelfTest.cs` | Self test for the list, settings and translations |
+
+## License
+
+[MIT](LICENSE)

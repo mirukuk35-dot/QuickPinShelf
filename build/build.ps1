@@ -33,7 +33,7 @@ Invoke-Csc (@("/nologo","/target:winexe","/platform:anycpu","/optimize+","/warna
 
 if ($Test) {
   Write-Host "[3/4] Self test..." -ForegroundColor Cyan
-  $logic = @("$src\Store.cs","$src\Config.cs","$root\tests\SelfTest.cs")
+  $logic = @("$src\Store.cs","$src\Config.cs","$src\I18n.cs","$root\tests\SelfTest.cs")
   Invoke-Csc (@("/nologo","/target:exe","/out:$build\SelfTest.exe") + $refs + $logic)
   & "$build\SelfTest.exe"
   if ($LASTEXITCODE -ne 0) { throw "Self test failed" }

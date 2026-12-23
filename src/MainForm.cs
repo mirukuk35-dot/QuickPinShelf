@@ -28,7 +28,7 @@ namespace QuickPinShelf
         // レイアウト（DoLayout で更新）
         Rectangle rcCollapse, rcOpacity, rcPin, rcClear, rcView, rcFooter, rcUndo, rcThumb;
         int scrollY, maxScroll;
-        bool clearCompact;
+        bool clearCompact, pinCompact;
 
         enum Hit { None, Header, Collapse, Opacity, Pin, Clear, Item, Grip, ItemDel, Undo, Thumb }
         Hit hover = Hit.None, press = Hit.None;
@@ -65,6 +65,7 @@ namespace QuickPinShelf
         readonly TipWindow tip = new TipWindow();
         readonly System.Windows.Forms.Timer tipTimer = new System.Windows.Forms.Timer();
         int tipIdx = -1;
+        Hit tipHit = Hit.None;
 
         string pendingError;
         bool saveErrorShown;
@@ -87,13 +88,14 @@ namespace QuickPinShelf
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             cfg = AppConfig.Load(cfgPath, out pendingError);
+            L.ApplySetting(cfg.Language);
             store.Load(cfg.Items);
             store.ApplyAliases(cfg.Names);
             TopMost = cfg.TopMost;
             SetOpacity(cfg.Opacity, false);
 
             S = Native.SystemDpi() / 96f;
-            F = new UiFonts(S);
+            F = new UiFonts(S, L.CurrentInfo);
             MinimumSize = new Size(D(260), D(300));
             Bounds = InitialBounds();
             expandedHeight = Height;
@@ -148,7 +150,7 @@ namespace QuickPinShelf
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            if (pendingError != null) { ShowToast(pendingError, true, false, 6000); pendingError = null; }
+            if (pendingError != null) { ShowToast(L.T(pendingError), true, false, 6000); pendingError = null; }
             RefreshMissingAsync(true);
         }
 
@@ -218,7 +220,7 @@ namespace QuickPinShelf
         {
             S = dpi / 96f;
             if (F != null) F.Dispose();
-            F = new UiFonts(S);
+            F = new UiFonts(S, L.CurrentInfo);
             ClearIcons();
             EndEdit(true);
             if (!collapsed) MinimumSize = new Size(D(260), D(300));
@@ -243,7 +245,7 @@ namespace QuickPinShelf
             catch (Exception ex)
             {
                 if (!saveErrorShown && IsHandleCreated && !Disposing)
-                    ShowToast("設定を保存できません: " + ex.Message, true, false, 6000);
+                    ShowToast(L.F(K.SaveFailed, ex.Message), true, false, 6000);
                 saveErrorShown = true;
             }
         }
@@ -289,7 +291,7 @@ namespace QuickPinShelf
         {
             TopMost = !TopMost;
             Save();
-            ShowToast(TopMost ? "最前面に固定しました" : "最前面の固定を解除しました", false, false, 2000);
+            ShowToast(L.T(TopMost ? K.PinnedOn : K.PinnedOff), false, false, 2000);
         }
 
         void SetOpacity(int percent, bool notify)
@@ -299,7 +301,7 @@ namespace QuickPinShelf
             if (notify)
             {
                 Save();
-                ShowToast("不透明度 " + cfg.Opacity + "%", false, false, 1800);
+                ShowToast(L.F(K.Opacity, cfg.Opacity), false, false, 1800);
             }
         }
 
@@ -357,23 +359,23 @@ namespace QuickPinShelf
 
         void AddPaths(List<string> raws)
         {
-            if (raws.Count == 0) { ShowToast("登録できるファイルやフォルダがありません", true, false, 3500); return; }
+            if (raws.Count == 0) { ShowToast(L.T(K.NothingToAdd), true, false, 3500); return; }
             var r = store.Add(raws);
             int bad = r.Missing + r.Invalid;
             int kinds = (r.Added > 0 ? 1 : 0) + (r.Duplicates > 0 ? 1 : 0) + (bad > 0 ? 1 : 0);
             var parts = new List<string>();
             if (kinds <= 1)
             {   // 1 種類だけなら文章で
-                if (r.Added == 1) parts.Add("「" + r.FirstAddedName + "」を追加しました");
-                else if (r.Added > 1) parts.Add(r.Added + " 件を追加しました");
-                else if (r.Duplicates > 0) parts.Add(r.Duplicates == 1 ? "すでに登録済みです" : r.Duplicates + " 件とも登録済みです");
-                else parts.Add(bad == 1 ? "パスが見つかりません" : bad + " 件のパスが見つかりません");
+                if (r.Added == 1) parts.Add(L.F(K.AddedOne, r.FirstAddedName));
+                else if (r.Added > 1) parts.Add(L.F(K.AddedMany, r.Added));
+                else if (r.Duplicates > 0) parts.Add(r.Duplicates == 1 ? L.T(K.AlreadyOne) : L.F(K.AlreadyMany, r.Duplicates));
+                else parts.Add(bad == 1 ? L.T(K.NotFoundOne) : L.F(K.NotFoundMany, bad));
             }
             else
             {   // 複数種類は短く並べる（幅 300px でも切れないように）
-                if (r.Added > 0) parts.Add("追加 " + r.Added);
-                if (r.Duplicates > 0) parts.Add("登録済み " + r.Duplicates);
-                if (bad > 0) parts.Add("見つからない " + bad);
+                if (r.Added > 0) parts.Add(L.F(K.SumAdded, r.Added));
+                if (r.Duplicates > 0) parts.Add(L.F(K.SumExisting, r.Duplicates));
+                if (bad > 0) parts.Add(L.F(K.SumMissing, bad));
             }
             if (r.Added > 0)
             {
@@ -398,17 +400,17 @@ namespace QuickPinShelf
             }
             catch (Exception ex)
             {
-                ShowToast("クリップボードを読み取れません: " + ex.Message, true, false, 3500);
+                ShowToast(L.F(K.ClipboardReadFailed, ex.Message), true, false, 3500);
                 return;
             }
-            if (raws.Count == 0) { ShowToast("クリップボードにファイルやパスがありません", true, false, 3500); return; }
+            if (raws.Count == 0) { ShowToast(L.T(K.ClipboardEmpty), true, false, 3500); return; }
             AddPaths(raws);
         }
 
         void MarkMissing(PinItem it)
         {
             it.Missing = true;
-            ShowToast("見つかりません: " + it.Name, true, false, 3500);
+            ShowToast(L.F(K.NotFoundItem, it.Name), true, false, 3500);
             Invalidate();
         }
 
@@ -438,9 +440,9 @@ namespace QuickPinShelf
             catch (Win32Exception ex)
             {
                 if (ex.NativeErrorCode != 1223) // ユーザーによるキャンセル
-                    ShowToast("開けませんでした: " + ex.Message, true, false, 4000);
+                    ShowToast(L.F(K.OpenFailed, ex.Message), true, false, 4000);
             }
-            catch (Exception ex) { ShowToast("開けませんでした: " + ex.Message, true, false, 4000); }
+            catch (Exception ex) { ShowToast(L.F(K.OpenFailed, ex.Message), true, false, 4000); }
         }
 
         void OpenParent(int i)
@@ -460,18 +462,18 @@ namespace QuickPinShelf
                 if (parent != null && Directory.Exists(parent))
                 {
                     OpenFolder(parent, null);
-                    ShowToast("項目は見つかりません。親フォルダを開きました", true, false, 3500);
+                    ShowToast(L.T(K.ParentOpenedItemMissing), true, false, 3500);
                 }
-                else ShowToast("親フォルダも見つかりません", true, false, 3500);
+                else ShowToast(L.T(K.ParentMissing), true, false, 3500);
             }
-            catch (Exception ex) { ShowToast("開けませんでした: " + ex.Message, true, false, 4000); }
+            catch (Exception ex) { ShowToast(L.F(K.OpenFailed, ex.Message), true, false, 4000); }
         }
 
         void CopyPath(int i)
         {
             if (i < 0 || i >= store.Items.Count) return;
-            try { Clipboard.SetText(store.Items[i].Path); ShowToast("パスをコピーしました", false, false, 2000); }
-            catch (Exception ex) { ShowToast("コピーできません: " + ex.Message, true, false, 3500); }
+            try { Clipboard.SetText(store.Items[i].Path); ShowToast(L.T(K.PathCopied), false, false, 2000); }
+            catch (Exception ex) { ShowToast(L.F(K.CopyFailed, ex.Message), true, false, 3500); }
         }
 
         void RemoveItem(int i)
@@ -483,7 +485,7 @@ namespace QuickPinShelf
             store.RemoveAt(i);
             if (sel >= store.Items.Count) sel = store.Items.Count - 1;
             Save();
-            ShowToast("「" + name + "」を削除しました", false, true, 6000);
+            ShowToast(L.F(K.Removed, name), false, true, 6000);
             Invalidate();
         }
 
@@ -498,7 +500,7 @@ namespace QuickPinShelf
             sel = -1;
             scrollY = 0;
             Save();
-            ShowToast(n + " 件をすべて削除しました", false, true, 8000);
+            ShowToast(L.F(K.ClearedAll, n), false, true, 8000);
             Invalidate();
         }
 
@@ -509,7 +511,7 @@ namespace QuickPinShelf
             undoSnapshot = null;
             Save();
             RefreshMissingAsync(true);
-            ShowToast("元に戻しました", false, false, 2000);
+            ShowToast(L.T(K.Undone), false, false, 2000);
             Invalidate();
         }
 
@@ -545,12 +547,14 @@ namespace QuickPinShelf
         void ShowMenu(int i, Point client)
         {
             var m = new DarkMenu(S, F);
-            m.Add(Glyph.Open, "開く", "Enter", false, delegate { OpenItem(i); });
-            m.Add(Glyph.FolderOpen, "親フォルダを開く", null, false, delegate { OpenParent(i); });
-            m.Add(Glyph.Copy, "パスをコピー", "Ctrl+C", false, delegate { CopyPath(i); });
-            m.Add(Glyph.Rename, "表示名を変更", "F2", false, delegate { BeginEdit(i); });
+            m.Add(Glyph.Open, L.T(K.MenuOpen), "Enter", false, delegate { OpenItem(i); });
+            m.Add(Glyph.FolderOpen, L.T(K.MenuOpenParent), null, false, delegate { OpenParent(i); });
+            m.Add(Glyph.Copy, L.T(K.MenuCopyPath), "Ctrl+C", false, delegate { CopyPath(i); });
+            m.Add(Glyph.Rename, L.T(K.MenuRename), "F2", false, delegate { BeginEdit(i); });
             m.AddSeparator();
-            m.Add(Glyph.Delete, "一覧から削除", "Del", true, delegate { RemoveItem(i); });
+            AddLanguageMenu(m);
+            m.AddSeparator();
+            m.Add(Glyph.Delete, L.T(K.MenuRemove), "Del", true, delegate { RemoveItem(i); });
             PopMenu(m, client);
         }
 
@@ -560,12 +564,42 @@ namespace QuickPinShelf
             foreach (int v in AppConfig.OpacitySteps)
             {
                 int vv = v;
-                m.Add(cfg.Opacity == v ? Glyph.Check : null, "不透明度 " + v + "%", null, false, delegate { SetOpacity(vv, true); });
+                m.Add(cfg.Opacity == v ? Glyph.Check : null, L.F(K.Opacity, v), null, false, delegate { SetOpacity(vv, true); });
             }
             m.AddSeparator();
-            m.Add(collapsed ? Glyph.ChevronDown : Glyph.ChevronRight, collapsed ? "リストを表示" : "リストを折りたたむ",
-                "ダブルクリック", false, ToggleCollapse);
+            m.Add(collapsed ? Glyph.ChevronDown : Glyph.ChevronRight, L.T(collapsed ? K.MenuShowList : K.MenuCollapse),
+                L.T(K.DoubleClick), false, ToggleCollapse);
+            m.AddSeparator();
+            AddLanguageMenu(m);
             PopMenu(m, client);
+        }
+
+        /// <summary>「Language（言語）」サブメニュー: Auto / English / 日本語 / 简体中文（言語名は各言語のフォントで描く）。</summary>
+        void AddLanguageMenu(DarkMenu m)
+        {
+            var sub = m.AddSubmenu(Glyph.Language, L.T(K.MenuLanguage));
+            sub.Add(cfg.Language == L.Auto ? Glyph.Check : null, L.T(K.LangAuto), null, false, delegate { SetLanguage(L.Auto); });
+            sub.AddSeparator();
+            foreach (var li in L.Supported)
+            {
+                var code = li.Code;
+                sub.Add(cfg.Language == code ? Glyph.Check : null, li.NativeName, null, false,
+                    delegate { SetLanguage(code); }, F.NativeNameFont(li));
+            }
+        }
+
+        void SetLanguage(string setting)
+        {
+            EndEdit(true);
+            cfg.Language = L.NormalizeSetting(setting);
+            L.ApplySetting(cfg.Language);
+            if (F != null) F.Dispose();
+            F = new UiFonts(S, L.CurrentInfo);
+            Save();
+            string name = L.CurrentInfo.NativeName;
+            if (cfg.Language == L.Auto) name = L.T(K.LangAuto) + " · " + name;
+            ShowToast(L.F(K.LanguageChanged, name), false, false, 2500);
+            Invalidate();
         }
 
         void PopMenu(DarkMenu m, Point client)
@@ -605,14 +639,14 @@ namespace QuickPinShelf
                 editBox.LostFocus += delegate { EndEdit(true); };
                 Controls.Add(editBox);
             }
-            editBox.Font = F.Jp(F.Name);
+            editBox.Font = F.For(F.Name, it.Name);
             editBox.Text = it.Name;
             PositionEditBox();
             editBox.Visible = true;
             editBox.Focus();
             editBox.SelectAll();
             tip.Hide();
-            ShowToast("Enter で確定 · Esc で取消 · 空欄で元の名前", false, false, 6000);
+            ShowToast(L.T(K.EditHint), false, false, 6000);
             Invalidate();
         }
 
@@ -640,11 +674,11 @@ namespace QuickPinShelf
                 if (before != it.Alias)
                 {
                     Save();
-                    ShowToast(it.Alias == null ? "元の名前に戻しました" : "表示名を変更しました", false, false, 2000);
+                    ShowToast(L.T(it.Alias == null ? K.NameReset : K.NameChanged), false, false, 2000);
                 }
-                else if (toast != null && toast.StartsWith("Enter で確定")) { toast = null; toastTimer.Stop(); }
+                else if (toast == L.T(K.EditHint)) { toast = null; toastTimer.Stop(); }
             }
-            else if (toast != null && toast.StartsWith("Enter で確定")) { toast = null; toastTimer.Stop(); }
+            else if (toast == L.T(K.EditHint)) { toast = null; toastTimer.Stop(); }
             if (!IsDisposed && ContainsFocus) Focus();
             Invalidate();
         }
@@ -658,11 +692,13 @@ namespace QuickPinShelf
 
             int cw = D(8) + D(12) + D(6) + TextW(CountText(), F.Small) + D(8);
             int cx = pad - D(6);
-            int pinW = D(11) + D(14) + D(6) + TextW("最前面", F.UiStrong) + D(12);
-            int clearW = D(10) + D(14) + D(6) + TextW("クリア", F.UiStrong) + D(10);
-            // 幅が足りなければ「クリア」をアイコンだけにして件数表示を残す
+            int pinW = D(11) + D(14) + D(6) + TextW(L.T(K.Pin), F.UiStrong) + D(12);
+            int clearW = D(10) + D(14) + D(6) + TextW(L.T(K.Clear), F.UiStrong) + D(10);
+            // 幅が足りなければ「クリア」→「最前面」の順にアイコンだけにして件数表示を残す（言語で文字幅が変わるため）
             clearCompact = cx + cw + D(6) + bh + D(6) + pinW + D(6) + clearW + pad > W;
             if (clearCompact) clearW = bh;
+            pinCompact = cx + cw + D(6) + bh + D(6) + pinW + D(6) + clearW + pad > W;
+            if (pinCompact) pinW = D(40);
             rcClear = new Rectangle(W - pad - clearW, by, clearW, bh);
             rcPin = new Rectangle(rcClear.X - D(6) - pinW, by, pinW, bh);
             rcOpacity = new Rectangle(rcPin.X - D(6) - bh, by, bh, bh);
@@ -689,7 +725,7 @@ namespace QuickPinShelf
         string CountText()
         {
             int n = store.Items.Count;
-            return n > 0 ? n + " 件" : "未登録";
+            return L.Count(n);
         }
 
         Rectangle ItemRect(int i)
@@ -787,14 +823,15 @@ namespace QuickPinShelf
                 Theme.Stroke(g, rcPin, rad, Theme.Border);
             }
             Color pfg = on ? Theme.Background : (hv ? Theme.Foreground : Theme.MutedForeground);
-            DrawIconLabel(g, rcPin, D(11), on ? Glyph.Pinned : Glyph.Pin, "最前面", pfg);
+            if (pinCompact) T(g, on ? Glyph.Pinned : Glyph.Pin, F.IconSmall, rcPin, pfg, Theme.TextCenter);
+            else DrawIconLabel(g, rcPin, D(11), on ? Glyph.Pinned : Glyph.Pin, L.T(K.Pin), pfg);
 
             // クリア（危険操作: ホバーで赤）
             bool en = store.Items.Count > 0, clh = en && hover == Hit.Clear;
             if (clh) Theme.Fill(g, rcClear, D(6), Theme.DangerBg);
             Color cfg_ = !en ? Theme.Disabled : (clh ? Theme.Foreground : Theme.MutedForeground);
             if (clearCompact) T(g, Glyph.Delete, F.IconSmall, rcClear, cfg_, Theme.TextCenter);
-            else DrawIconLabel(g, rcClear, D(10), Glyph.Delete, "クリア", cfg_);
+            else DrawIconLabel(g, rcClear, D(10), Glyph.Delete, L.T(K.Clear), cfg_);
 
             if (!collapsed)
                 using (var b = new SolidBrush(Theme.Border))
@@ -925,7 +962,7 @@ namespace QuickPinShelf
             else
                 T(g, it.Name, F.Name, new Rectangle(tx, top, tw, nh),
                     it.Missing ? Theme.MutedForeground : Theme.Foreground, Theme.TextLeft);
-            string sub = it.Missing ? "見つかりません · " + it.Parent : it.Parent;
+            string sub = it.Missing ? L.F(K.MissingSub, it.Parent) : it.Parent;
             T(g, sub, F.Path, new Rectangle(tx, top + nh + gap, tw, ph),
                 it.Missing ? Theme.Danger : Theme.MutedForeground, Theme.TextLeft);
 
@@ -976,10 +1013,10 @@ namespace QuickPinShelf
 
             y = circle.Bottom + D(14);
             var tr = new Rectangle(r.X + D(8), y, r.Width - D(16), nh);
-            T(g, dragActive ? "離すと登録します" : "ここにドロップ / Ctrl+V", F.Name, tr, Theme.Foreground,
+            T(g, L.T(dragActive ? K.ReleaseToAdd : K.DropHere), F.Name, tr, Theme.Foreground,
                 Theme.TextCenter | TextFormatFlags.EndEllipsis);
             var sr = new Rectangle(r.X + D(8), y + nh + D(4), r.Width - D(16), sh);
-            T(g, "ファイルやフォルダを登録できます", F.Path, sr, Theme.MutedForeground,
+            T(g, L.T(K.EmptySub), F.Path, sr, Theme.MutedForeground,
                 Theme.TextCenter | TextFormatFlags.EndEllipsis);
         }
 
@@ -995,10 +1032,10 @@ namespace QuickPinShelf
                 int right = r.Right;
                 if (toastUndo)
                 {
-                    int uw = TextW("元に戻す", F.UiStrong) + D(16), uh = D(22);
+                    int uw = TextW(L.T(K.Undo), F.UiStrong) + D(16), uh = D(22);
                     rcUndo = new Rectangle(r.Right - uw + D(6), r.Y + (r.Height - uh) / 2, uw, uh);
                     if (hover == Hit.Undo) Theme.Fill(g, rcUndo, D(6), Theme.Muted);
-                    T(g, "元に戻す", F.UiStrong, rcUndo, Theme.Foreground, Theme.TextCenter);
+                    T(g, L.T(K.Undo), F.UiStrong, rcUndo, Theme.Foreground, Theme.TextCenter);
                     right = rcUndo.X - D(8);
                 }
                 Color c = toastErr ? Theme.Danger : Theme.Foreground;
@@ -1010,11 +1047,11 @@ namespace QuickPinShelf
             }
 
             string hint;
-            if (dragActive) hint = "離すと登録します";
-            else if (reordering) hint = "離すとこの位置に移動 · Esc で取消";
-            else if (hover == Hit.Grip) hint = "ドラッグで並べ替え";
-            else if (hover == Hit.Item) hint = "クリックで開く · ドラッグで他のアプリへ";
-            else hint = store.Items.Count > 0 ? "ドロップ / Ctrl+V で追加" : "";
+            if (dragActive) hint = L.T(K.ReleaseToAdd);
+            else if (reordering) hint = L.T(K.HintReordering);
+            else if (hover == Hit.Grip) hint = L.T(K.HintGrip);
+            else if (hover == Hit.Item) hint = L.T(K.HintItem);
+            else hint = store.Items.Count > 0 ? L.T(K.HintIdle) : "";
             bool strong = dragActive || reordering;
             T(g, hint, F.Small, r, strong ? Theme.Foreground : Theme.Disabled, Theme.TextLeft);
         }
@@ -1061,7 +1098,8 @@ namespace QuickPinShelf
                 tip.Hide();
                 tipTimer.Stop();
                 tipIdx = h == Hit.Item ? idx : -1;
-                if (tipIdx >= 0) tipTimer.Start();
+                tipHit = h;
+                if (tipIdx >= 0 || HeaderTip(h) != null) tipTimer.Start();
                 if (footerHint) Invalidate(rcFooter);
             }
             Cursor = h == Hit.Grip ? Cursors.SizeNS
@@ -1123,7 +1161,7 @@ namespace QuickPinShelf
             else if (e.Button == MouseButtons.Right)
             {
                 if (IsCardHit(h)) { sel = idx; ShowMenu(idx, e.Location); }
-                else if (h == Hit.Header || h == Hit.Collapse || h == Hit.Opacity) ShowHeaderMenu(e.Location);
+                else if (h != Hit.Pin && h != Hit.Clear) ShowHeaderMenu(e.Location);   // ヘッダー・空き領域・フッター
             }
         }
 
@@ -1228,7 +1266,7 @@ namespace QuickPinShelf
             if (!Store.DefaultExists(it.Path))
             {
                 it.Missing = true;
-                ShowToast("見つからないためドラッグできません", true, false, 3000);
+                ShowToast(L.T(K.CantDragMissing), true, false, 3000);
                 Invalidate();
                 return;
             }
@@ -1243,7 +1281,7 @@ namespace QuickPinShelf
                 // Move は許可しない（エクスプローラーへ落としても元ファイルが移動されないように）
                 DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Link);
             }
-            catch (Exception ex) { ShowToast("ドラッグできませんでした: " + ex.Message, true, false, 3500); }
+            catch (Exception ex) { ShowToast(L.F(K.DragFailed, ex.Message), true, false, 3500); }
             finally { draggingOut = false; }
             UpdateHover(PointToClient(Cursor.Position));
             Invalidate();
@@ -1251,14 +1289,37 @@ namespace QuickPinShelf
 
         // ================= ツールチップ =================
 
+        /// <summary>ヘッダーのボタンの説明（ラベルが無いアイコンだけのボタン用）。</summary>
+        string HeaderTip(Hit h)
+        {
+            switch (h)
+            {
+                case Hit.Opacity: return L.F(K.TipOpacity, cfg.Opacity);
+                case Hit.Collapse: return L.T(collapsed ? K.TipExpand : K.TipCollapse);
+                case Hit.Clear: return clearCompact ? L.T(K.TipClear) : null;
+                case Hit.Pin: return pinCompact ? L.T(K.TipPin) : null;
+            }
+            return null;
+        }
+
         void TipTick(object sender, EventArgs e)
         {
             tipTimer.Stop();
+            if (hover == tipHit && hover != Hit.Item)
+            {
+                string ht = HeaderTip(hover);
+                if (ht != null)
+                {
+                    var c0 = Cursor.Position;
+                    tip.ShowAt(ht, F.For(F.Path, ht), S, new Point(c0.X + D(4), c0.Y + D(22)));
+                }
+                return;
+            }
             if (hover != Hit.Item || hoverIdx != tipIdx || tipIdx < 0 || tipIdx >= store.Items.Count || reordering) return;
             var it = store.Items[tipIdx];
             string text = it.Path;
             if (it.Alias != null) text = it.OriginalName + "\n" + text;
-            if (it.Missing) text = "見つかりません（移動または削除された可能性があります）\n" + text;
+            if (it.Missing) text = L.T(K.MissingTip) + "\n" + text;
             var c = Cursor.Position;
             tip.ShowAt(text, F.Path, S, new Point(c.X + D(4), c.Y + D(22)));
         }
@@ -1310,7 +1371,7 @@ namespace QuickPinShelf
                 if (files != null) raws.AddRange(files);
                 else raws.AddRange(Store.SplitText(e.Data.GetData(DataFormats.UnicodeText) as string));
             }
-            catch (Exception ex) { ShowToast("ドロップされた項目を読み取れません: " + ex.Message, true, false, 3500); return; }
+            catch (Exception ex) { ShowToast(L.F(K.DropReadFailed, ex.Message), true, false, 3500); return; }
             Activate();
             AddPaths(raws);
         }

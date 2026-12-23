@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows.Forms;
 
 namespace QuickPinShelf
@@ -18,7 +18,7 @@ namespace QuickPinShelf
 
         static void Fatal(Exception ex)
         {
-            MessageBox.Show("予期しないエラーが発生しました。\n\n" + ex.Message, "QuickPinShelf",
+            MessageBox.Show(L.F(K.Fatal, ex.Message), "QuickPinShelf",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
