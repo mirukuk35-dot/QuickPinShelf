@@ -1,0 +1,43 @@
+# ---- ビルド成果物 ----
+bin/
+obj/
+dist/
+out/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.cache
+# build.ps1 がビルドのたびに生成するアイコン
+build/icon.ico
+
+# ---- 個人設定・実行時データ（登録パスやウィンドウ位置を含む）----
+config.json
+config.json.*
+*.tmp
+build/build.local.ps1
+
+# ---- Visual Studio / IDE ----
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.sln.docstates
+
+# ---- 作業用・ログ・バックアップ ----
+backups/
+logs/
+*.log
+*.bak
+*.orig
+qps-trace.log
+
+# ---- OS ----
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
